@@ -1,0 +1,2 @@
+/opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar qc libpicotls-core.a "CMakeFiles/picotls-core.dir/lib/hpke.c.o" "CMakeFiles/picotls-core.dir/lib/picotls.c.o" "CMakeFiles/picotls-core.dir/lib/pembase64.c.o"
+/opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ranlib libpicotls-core.a

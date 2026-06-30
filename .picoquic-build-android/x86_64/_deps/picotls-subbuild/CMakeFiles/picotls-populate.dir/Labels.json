@@ -1,0 +1,46 @@
+{
+	"sources" : 
+	[
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/CMakeFiles/picotls-populate"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/CMakeFiles/picotls-populate.rule"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/CMakeFiles/picotls-populate-complete.rule"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-build.rule"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-configure.rule"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-download.rule"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-install.rule"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-mkdir.rule"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-patch.rule"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-test.rule"
+		},
+		{
+			"file" : "/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-update.rule"
+		}
+	],
+	"target" : 
+	{
+		"labels" : 
+		[
+			"picotls-populate"
+		],
+		"name" : "picotls-populate"
+	}
+}

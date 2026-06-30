@@ -1,0 +1,14 @@
+# Target labels
+ picotls-populate
+# Source files and their labels
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/CMakeFiles/picotls-populate
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/CMakeFiles/picotls-populate.rule
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/CMakeFiles/picotls-populate-complete.rule
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-build.rule
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-configure.rule
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-download.rule
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-install.rule
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-mkdir.rule
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-patch.rule
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-test.rule
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86/_deps/picotls-subbuild/picotls-populate-prefix/src/picotls-populate-stamp/picotls-populate-update.rule

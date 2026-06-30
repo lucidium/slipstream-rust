@@ -1,0 +1,32 @@
+CMakeFiles/picoquic-core.dir/picoquic/intformat.c.o: \
+  /Users/aulyanov/git/heimdall/third_party/slipstream-rust/vendor/picoquic/picoquic/intformat.c \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/lib/clang/19/include/stdint.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/stdint.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/sys/cdefs.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/android/versioning.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/android/api-level.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/bits/get_device_api_level_inlines.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/android/ndk-version.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/bits/wchar_limits.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/lib/clang/19/include/stddef.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/lib/clang/19/include/__stddef_ptrdiff_t.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/lib/clang/19/include/__stddef_size_t.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/lib/clang/19/include/__stddef_wchar_t.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/lib/clang/19/include/__stddef_null.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/lib/clang/19/include/__stddef_max_align_t.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/lib/clang/19/include/__stddef_offsetof.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/sys/types.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/linux/types.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/x86_64-linux-android/asm/types.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/asm-generic/types.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/asm-generic/int-ll64.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/x86_64-linux-android/asm/bitsperlong.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/asm-generic/bitsperlong.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/linux/posix_types.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/linux/stddef.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/linux/compiler_types.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/linux/compiler.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/x86_64-linux-android/asm/posix_types.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/x86_64-linux-android/asm/posix_types_64.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/asm-generic/posix_types.h \
+  /opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/bits/pthread_types.h

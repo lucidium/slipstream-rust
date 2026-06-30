@@ -10,7 +10,7 @@ use tokio::net::UdpSocket as TokioUdpSocket;
 
 use super::path::refresh_resolver_path;
 use super::resolver::{sockaddr_storage_to_socket_addr, PeerAddrMode, ResolverState};
-use tracing::warn;
+use tracing::{debug, warn};
 
 const AUTHORITATIVE_POLL_TIMEOUT_US: u64 = 5_000_000;
 
@@ -53,6 +53,7 @@ pub(crate) async fn send_poll_queries(
         unsafe {
             slipstream_request_poll(cnx);
         }
+        resolver.debug.poll_requests = resolver.debug.poll_requests.saturating_add(1);
 
         let mut send_length: libc::size_t = 0;
         let mut addr_to: slipstream_ffi::SockaddrStorage = unsafe { std::mem::zeroed() };
@@ -76,6 +77,16 @@ pub(crate) async fn send_poll_queries(
             return Err(ClientError::new("Failed preparing poll packet"));
         }
         if send_length == 0 || addr_to.ss_family == 0 {
+            resolver.debug.poll_prepare_empty = resolver.debug.poll_prepare_empty.saturating_add(1);
+            if resolver.debug.enabled {
+                debug!(
+                    "poll prepare produced no DNS packet: {} remaining={} send_length={} addr_family={}",
+                    resolver.label(),
+                    remaining_count,
+                    send_length,
+                    addr_to.ss_family
+                );
+            }
             *remaining = remaining_count;
             break;
         }
@@ -96,6 +107,8 @@ pub(crate) async fn send_poll_queries(
                     send_length,
                     config.domain
                 );
+                resolver.debug.udp_dns_send_failures =
+                    resolver.debug.udp_dns_send_failures.saturating_add(1);
                 continue;
             }
             Err(err) => return Err(ClientError::new(err.to_string())),
@@ -116,12 +129,27 @@ pub(crate) async fn send_poll_queries(
         let dest = sockaddr_storage_to_socket_addr(&addr_to)?;
         let dest = peer_addr_mode.canonicalize(dest);
         if let Err(err) = udp.send_to(&packet, dest).await {
+            resolver.debug.udp_dns_send_failures =
+                resolver.debug.udp_dns_send_failures.saturating_add(1);
             if is_transient_udp_error(&err) {
                 remaining_count = remaining_count.saturating_add(1);
                 *remaining = remaining_count;
                 break;
             }
             return Err(ClientError::new(err.to_string()));
+        }
+        resolver.debug.udp_dns_queries_sent = resolver.debug.udp_dns_queries_sent.saturating_add(1);
+        resolver.debug.poll_udp_queries_sent =
+            resolver.debug.poll_udp_queries_sent.saturating_add(1);
+        if resolver.debug.enabled {
+            debug!(
+                "poll DNS query sent: {} dns_id={} bytes={} dest={} remaining_after={}",
+                resolver.label(),
+                poll_id,
+                packet.len(),
+                dest,
+                remaining_count
+            );
         }
         if resolver.mode == ResolverMode::Authoritative {
             resolver.inflight_poll_ids.insert(poll_id, current_time);

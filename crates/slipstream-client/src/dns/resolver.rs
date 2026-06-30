@@ -44,8 +44,13 @@ pub(crate) struct ResolverState {
     pub(crate) disabled_until: u64,
     pub(crate) last_health_check_at: u64,
     pub(crate) last_health_send_packets: u64,
+    pub(crate) last_health_udp_dns_queries_sent: u64,
     pub(crate) last_health_dns_responses: u64,
     pub(crate) last_active_poll_kick_at: u64,
+    pub(crate) pending_poll_since: u64,
+    pub(crate) last_pending_poll_progress_polls: u64,
+    pub(crate) last_pending_poll_progress_udp_queries: u64,
+    pub(crate) last_pending_poll_watchdog_at: u64,
     pub(crate) pending_polls: usize,
     pub(crate) inflight_poll_ids: HashMap<u16, u64>,
     pub(crate) pacing_budget: Option<PacingPollBudget>,
@@ -98,8 +103,13 @@ pub(crate) fn resolve_resolvers(
             disabled_until: 0,
             last_health_check_at: 0,
             last_health_send_packets: 0,
+            last_health_udp_dns_queries_sent: 0,
             last_health_dns_responses: 0,
             last_active_poll_kick_at: 0,
+            pending_poll_since: 0,
+            last_pending_poll_progress_polls: 0,
+            last_pending_poll_progress_udp_queries: 0,
+            last_pending_poll_watchdog_at: 0,
             pending_polls: 0,
             inflight_poll_ids: HashMap::new(),
             pacing_budget: match resolver.mode {
@@ -150,12 +160,17 @@ pub(crate) fn reset_resolver_path(resolver: &mut ResolverState) {
     resolver.unique_path_id = None;
     resolver.local_addr_storage = None;
     resolver.pending_polls = 0;
+    resolver.pending_poll_since = 0;
+    resolver.last_pending_poll_progress_polls = 0;
+    resolver.last_pending_poll_progress_udp_queries = 0;
+    resolver.last_pending_poll_watchdog_at = 0;
     resolver.inflight_poll_ids.clear();
     resolver.last_pacing_snapshot = None;
     resolver.probe_attempts = 0;
     resolver.next_probe_at = 0;
     resolver.last_health_check_at = 0;
     resolver.last_health_send_packets = 0;
+    resolver.last_health_udp_dns_queries_sent = 0;
     resolver.last_health_dns_responses = 0;
     resolver.last_active_poll_kick_at = 0;
 }

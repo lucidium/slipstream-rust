@@ -25,6 +25,10 @@ pub(crate) fn refresh_resolver_path(
         resolver.unique_path_id = None;
         resolver.local_addr_storage = None;
         resolver.pending_polls = 0;
+        resolver.pending_poll_since = 0;
+        resolver.last_pending_poll_progress_polls = 0;
+        resolver.last_pending_poll_progress_udp_queries = 0;
+        resolver.last_pending_poll_watchdog_at = 0;
         resolver.inflight_poll_ids.clear();
         resolver.last_pacing_snapshot = None;
         return false;

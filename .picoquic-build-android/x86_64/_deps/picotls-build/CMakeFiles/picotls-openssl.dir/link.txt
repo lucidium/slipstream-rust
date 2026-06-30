@@ -1,0 +1,2 @@
+/opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar qc libpicotls-openssl.a "CMakeFiles/picotls-openssl.dir/lib/openssl.c.o"
+/opt/homebrew/share/android-commandlinetools/ndk/28.0.13004108/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ranlib libpicotls-openssl.a

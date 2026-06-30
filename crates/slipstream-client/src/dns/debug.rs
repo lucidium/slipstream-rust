@@ -15,6 +15,12 @@ pub(crate) struct DebugMetrics {
     pub(crate) send_packets: u64,
     pub(crate) send_bytes: u64,
     pub(crate) polls_sent: u64,
+    pub(crate) udp_dns_queries_sent: u64,
+    pub(crate) udp_dns_send_failures: u64,
+    pub(crate) poll_requests: u64,
+    pub(crate) poll_prepare_empty: u64,
+    pub(crate) poll_udp_queries_sent: u64,
+    pub(crate) data_udp_queries_sent: u64,
     pub(crate) last_enqueue_at: u64,
     pub(crate) last_report_dns: u64,
     pub(crate) last_report_zero: u64,
@@ -23,6 +29,12 @@ pub(crate) struct DebugMetrics {
     pub(crate) last_report_send_packets: u64,
     pub(crate) last_report_send_bytes: u64,
     pub(crate) last_report_polls: u64,
+    pub(crate) last_report_udp_dns_queries_sent: u64,
+    pub(crate) last_report_udp_dns_send_failures: u64,
+    pub(crate) last_report_poll_requests: u64,
+    pub(crate) last_report_poll_prepare_empty: u64,
+    pub(crate) last_report_poll_udp_queries_sent: u64,
+    pub(crate) last_report_data_udp_queries_sent: u64,
 }
 
 impl DebugMetrics {
@@ -37,6 +49,12 @@ impl DebugMetrics {
             send_packets: 0,
             send_bytes: 0,
             polls_sent: 0,
+            udp_dns_queries_sent: 0,
+            udp_dns_send_failures: 0,
+            poll_requests: 0,
+            poll_prepare_empty: 0,
+            poll_udp_queries_sent: 0,
+            data_udp_queries_sent: 0,
             last_enqueue_at: 0,
             last_report_dns: 0,
             last_report_zero: 0,
@@ -45,6 +63,12 @@ impl DebugMetrics {
             last_report_send_packets: 0,
             last_report_send_bytes: 0,
             last_report_polls: 0,
+            last_report_udp_dns_queries_sent: 0,
+            last_report_udp_dns_send_failures: 0,
+            last_report_poll_requests: 0,
+            last_report_poll_prepare_empty: 0,
+            last_report_poll_udp_queries_sent: 0,
+            last_report_data_udp_queries_sent: 0,
         }
     }
 }
@@ -85,6 +109,24 @@ pub(crate) fn maybe_report_debug(
         .send_bytes
         .saturating_sub(debug.last_report_send_bytes);
     let polls_delta = debug.polls_sent.saturating_sub(debug.last_report_polls);
+    let udp_dns_delta = debug
+        .udp_dns_queries_sent
+        .saturating_sub(debug.last_report_udp_dns_queries_sent);
+    let udp_fail_delta = debug
+        .udp_dns_send_failures
+        .saturating_sub(debug.last_report_udp_dns_send_failures);
+    let poll_req_delta = debug
+        .poll_requests
+        .saturating_sub(debug.last_report_poll_requests);
+    let poll_empty_delta = debug
+        .poll_prepare_empty
+        .saturating_sub(debug.last_report_poll_prepare_empty);
+    let poll_udp_delta = debug
+        .poll_udp_queries_sent
+        .saturating_sub(debug.last_report_poll_udp_queries_sent);
+    let data_udp_delta = debug
+        .data_udp_queries_sent
+        .saturating_sub(debug.last_report_data_udp_queries_sent);
     let enqueue_ms = if debug.last_enqueue_at == 0 {
         0
     } else {
@@ -99,12 +141,18 @@ pub(crate) fn maybe_report_debug(
         String::new()
     };
     debug!(
-        "debug: {} dns+={} send_pkts+={} send_bytes+={} polls+={} zero_send+={} zero_send_streams+={} streams={} enqueued+={} last_enqueue_ms={} pending_polls={} inflight_polls={}{}",
+        "debug: {} dns+={} prepared_pkts+={} prepared_bytes+={} polls+={} udp_dns+={} udp_fail+={} poll_req+={} poll_empty+={} poll_udp+={} data_udp+={} zero_send+={} zero_send_streams+={} streams={} enqueued+={} last_enqueue_ms={} pending_polls={} inflight_polls={}{}",
         label,
         dns_delta,
         send_pkt_delta,
         send_bytes_delta,
         polls_delta,
+        udp_dns_delta,
+        udp_fail_delta,
+        poll_req_delta,
+        poll_empty_delta,
+        poll_udp_delta,
+        data_udp_delta,
         zero_delta,
         zero_stream_delta,
         streams_len,
@@ -122,4 +170,10 @@ pub(crate) fn maybe_report_debug(
     debug.last_report_send_packets = debug.send_packets;
     debug.last_report_send_bytes = debug.send_bytes;
     debug.last_report_polls = debug.polls_sent;
+    debug.last_report_udp_dns_queries_sent = debug.udp_dns_queries_sent;
+    debug.last_report_udp_dns_send_failures = debug.udp_dns_send_failures;
+    debug.last_report_poll_requests = debug.poll_requests;
+    debug.last_report_poll_prepare_empty = debug.poll_prepare_empty;
+    debug.last_report_poll_udp_queries_sent = debug.poll_udp_queries_sent;
+    debug.last_report_data_udp_queries_sent = debug.data_udp_queries_sent;
 }

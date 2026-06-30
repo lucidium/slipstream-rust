@@ -1,0 +1,3 @@
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/CMakeFiles/picotls-populate.dir
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/CMakeFiles/edit_cache.dir
+/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-subbuild/CMakeFiles/rebuild_cache.dir

@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/cmake_install.cmake",
+		"/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/x86_64/_deps/picotls-build/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

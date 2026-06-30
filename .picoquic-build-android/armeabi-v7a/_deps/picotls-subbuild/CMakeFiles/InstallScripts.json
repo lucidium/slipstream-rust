@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/Users/aulyanov/git/heimdall/third_party/slipstream-rust/.picoquic-build-android/armeabi-v7a/_deps/picotls-subbuild/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

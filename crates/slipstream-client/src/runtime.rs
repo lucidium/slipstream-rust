@@ -56,6 +56,8 @@ const PATH_NO_PROGRESS_CHECK_US: u64 = 10_000_000;
 const PATH_NO_PROGRESS_DISABLE_US: u64 = 300_000_000;
 const PATH_NO_PROGRESS_MIN_SENDS: u64 = 8;
 const RECURSIVE_ACTIVE_POLL_KICK_US: u64 = 200_000;
+const RECURSIVE_PENDING_POLL_STALL_US: u64 = 3_000_000;
+const RECURSIVE_PENDING_POLL_STALL_LOG_US: u64 = 1_000_000;
 
 fn reconnect_failed_before_ready_exit_after(resolver_count: usize) -> u32 {
     resolver_count.max(RECONNECT_FAILED_BEFORE_READY_EXIT_AFTER_MIN as usize) as u32
@@ -80,12 +82,14 @@ fn maybe_disable_no_progress_path(
     if !active_streams || !resolver.added {
         resolver.last_health_check_at = now;
         resolver.last_health_send_packets = resolver.debug.send_packets;
+        resolver.last_health_udp_dns_queries_sent = resolver.debug.udp_dns_queries_sent;
         resolver.last_health_dns_responses = resolver.debug.dns_responses;
         return false;
     }
     if resolver.last_health_check_at == 0 {
         resolver.last_health_check_at = now;
         resolver.last_health_send_packets = resolver.debug.send_packets;
+        resolver.last_health_udp_dns_queries_sent = resolver.debug.udp_dns_queries_sent;
         resolver.last_health_dns_responses = resolver.debug.dns_responses;
         return false;
     }
@@ -93,10 +97,14 @@ fn maybe_disable_no_progress_path(
         return false;
     }
 
-    let send_delta = resolver
+    let prepared_delta = resolver
         .debug
         .send_packets
         .saturating_sub(resolver.last_health_send_packets);
+    let send_delta = resolver
+        .debug
+        .udp_dns_queries_sent
+        .saturating_sub(resolver.last_health_udp_dns_queries_sent);
     let response_delta = resolver
         .debug
         .dns_responses
@@ -104,14 +112,16 @@ fn maybe_disable_no_progress_path(
 
     resolver.last_health_check_at = now;
     resolver.last_health_send_packets = resolver.debug.send_packets;
+    resolver.last_health_udp_dns_queries_sent = resolver.debug.udp_dns_queries_sent;
     resolver.last_health_dns_responses = resolver.debug.dns_responses;
 
     if send_delta >= PATH_NO_PROGRESS_MIN_SENDS && response_delta == 0 {
         warn!(
-            "Disabling resolver path {} for {}ms after {} outbound DNS packets and {} DNS responses",
+            "Disabling resolver path {} for {}ms after {} emitted DNS UDP queries ({} prepared QUIC packets) and {} DNS responses",
             resolver.addr,
             PATH_NO_PROGRESS_DISABLE_US / 1000,
             send_delta,
+            prepared_delta,
             response_delta
         );
         reset_resolver_path(resolver);
@@ -119,6 +129,99 @@ fn maybe_disable_no_progress_path(
         return true;
     }
     false
+}
+
+fn arm_recursive_pending_poll(resolver: &mut crate::dns::ResolverState, now: u64, reason: &str) {
+    if resolver.pending_polls == 0 {
+        resolver.pending_polls = 1;
+    }
+    if resolver.pending_poll_since == 0 {
+        resolver.pending_poll_since = now;
+        resolver.last_pending_poll_progress_polls = resolver.debug.polls_sent;
+        resolver.last_pending_poll_progress_udp_queries = resolver.debug.udp_dns_queries_sent;
+        resolver.last_pending_poll_watchdog_at = 0;
+        if resolver.debug.enabled {
+            debug!(
+                "recursive pending poll armed: {} reason={} polls_sent={} udp_dns={}",
+                resolver.label(),
+                reason,
+                resolver.debug.polls_sent,
+                resolver.debug.udp_dns_queries_sent
+            );
+        }
+    }
+}
+
+fn refresh_recursive_pending_poll_progress(resolver: &mut crate::dns::ResolverState, now: u64) {
+    if resolver.mode != ResolverMode::Recursive || resolver.pending_polls == 0 {
+        resolver.pending_poll_since = 0;
+        resolver.last_pending_poll_progress_polls = resolver.debug.polls_sent;
+        resolver.last_pending_poll_progress_udp_queries = resolver.debug.udp_dns_queries_sent;
+        resolver.last_pending_poll_watchdog_at = 0;
+        return;
+    }
+    if resolver.pending_poll_since == 0 {
+        arm_recursive_pending_poll(resolver, now, "observed-pending");
+        return;
+    }
+    if resolver.debug.polls_sent != resolver.last_pending_poll_progress_polls
+        || resolver.debug.udp_dns_queries_sent != resolver.last_pending_poll_progress_udp_queries
+    {
+        resolver.pending_poll_since = now;
+        resolver.last_pending_poll_progress_polls = resolver.debug.polls_sent;
+        resolver.last_pending_poll_progress_udp_queries = resolver.debug.udp_dns_queries_sent;
+        resolver.last_pending_poll_watchdog_at = 0;
+    }
+}
+
+fn maybe_report_recursive_pending_poll_stall(
+    resolver: &mut crate::dns::ResolverState,
+    now: u64,
+    active_streams: bool,
+    flow_blocked: bool,
+    has_ready_stream: bool,
+) -> bool {
+    if !active_streams
+        || resolver.mode != ResolverMode::Recursive
+        || !resolver.added
+        || resolver.pending_polls == 0
+        || resolver.pending_poll_since == 0
+    {
+        return false;
+    }
+    let pending_age = now.saturating_sub(resolver.pending_poll_since);
+    if pending_age < RECURSIVE_PENDING_POLL_STALL_US {
+        return false;
+    }
+    let polls_progressed = resolver.debug.polls_sent != resolver.last_pending_poll_progress_polls;
+    let udp_progressed =
+        resolver.debug.udp_dns_queries_sent != resolver.last_pending_poll_progress_udp_queries;
+    if polls_progressed || udp_progressed {
+        refresh_recursive_pending_poll_progress(resolver, now);
+        return false;
+    }
+    if resolver.last_pending_poll_watchdog_at == 0
+        || now.saturating_sub(resolver.last_pending_poll_watchdog_at)
+            >= RECURSIVE_PENDING_POLL_STALL_LOG_US
+    {
+        warn!(
+            "Recursive DNS poll stalled for {}ms: {} pending_polls={} poll_req={} poll_empty={} polls_sent={} udp_dns={} udp_fail={} prepared_pkts={} dns_responses={} flow_blocked={} has_ready_stream={}",
+            pending_age / 1000,
+            resolver.label(),
+            resolver.pending_polls,
+            resolver.debug.poll_requests,
+            resolver.debug.poll_prepare_empty,
+            resolver.debug.polls_sent,
+            resolver.debug.udp_dns_queries_sent,
+            resolver.debug.udp_dns_send_failures,
+            resolver.debug.send_packets,
+            resolver.debug.dns_responses,
+            flow_blocked,
+            has_ready_stream
+        );
+        resolver.last_pending_poll_watchdog_at = now;
+    }
+    true
 }
 
 fn maybe_kick_recursive_polling(
@@ -136,7 +239,7 @@ fn maybe_kick_recursive_polling(
     if resolver.last_active_poll_kick_at == 0
         || now.saturating_sub(resolver.last_active_poll_kick_at) >= RECURSIVE_ACTIVE_POLL_KICK_US
     {
-        resolver.pending_polls = 1;
+        arm_recursive_pending_poll(resolver, now, "active-streams");
         resolver.last_active_poll_kick_at = now;
     }
 }
@@ -165,6 +268,10 @@ fn rotate_resolvers_for_start(resolvers: &mut [crate::dns::ResolverState], start
         resolver.unique_path_id = if idx == 0 { Some(0) } else { None };
         resolver.local_addr_storage = None;
         resolver.pending_polls = 0;
+        resolver.pending_poll_since = 0;
+        resolver.last_pending_poll_progress_polls = 0;
+        resolver.last_pending_poll_progress_udp_queries = 0;
+        resolver.last_pending_poll_watchdog_at = 0;
         resolver.inflight_poll_ids.clear();
         resolver.last_pacing_snapshot = None;
     }
@@ -543,7 +650,12 @@ pub async fn run_client(config: &ClientConfig<'_>) -> Result<i32, ClientError> {
                         if flow_blocked {
                             for resolver in resolvers.iter_mut() {
                                 if resolver.mode == ResolverMode::Recursive && resolver.added {
-                                    resolver.pending_polls = resolver.pending_polls.max(1);
+                                    let now = unsafe { picoquic_current_time() };
+                                    arm_recursive_pending_poll(
+                                        resolver,
+                                        now,
+                                        "flow-blocked-zero-send",
+                                    );
                                 }
                             }
                         }
@@ -554,11 +666,13 @@ pub async fn run_client(config: &ClientConfig<'_>) -> Result<i32, ClientError> {
                 if addr_to.ss_family == 0 {
                     break;
                 }
+                let mut prepared_resolver_addr = None;
                 if let Ok(dest) = sockaddr_storage_to_socket_addr(&addr_to) {
                     let dest = peer_addr_mode.canonicalize(dest);
                     if let Some(resolver) =
                         find_resolver_by_addr_mut(&mut resolvers, dest, peer_addr_mode)
                     {
+                        prepared_resolver_addr = Some(resolver.addr);
                         resolver.local_addr_storage = Some(unsafe { std::ptr::read(&addr_from) });
                         resolver.debug.send_packets = resolver.debug.send_packets.saturating_add(1);
                         resolver.debug.send_bytes =
@@ -578,6 +692,14 @@ pub async fn run_client(config: &ClientConfig<'_>) -> Result<i32, ClientError> {
                             send_length,
                             config.domain
                         );
+                        if let Some(addr) = prepared_resolver_addr {
+                            if let Some(resolver) =
+                                resolvers.iter_mut().find(|resolver| resolver.addr == addr)
+                            {
+                                resolver.debug.udp_dns_send_failures =
+                                    resolver.debug.udp_dns_send_failures.saturating_add(1);
+                            }
+                        }
                         continue;
                     }
                     Err(err) => return Err(ClientError::new(err.to_string())),
@@ -600,8 +722,25 @@ pub async fn run_client(config: &ClientConfig<'_>) -> Result<i32, ClientError> {
                 let dest = peer_addr_mode.canonicalize(dest);
                 local_addr_storage = addr_from;
                 if let Err(err) = udp.send_to(&packet, dest).await {
+                    if let Some(addr) = prepared_resolver_addr {
+                        if let Some(resolver) =
+                            resolvers.iter_mut().find(|resolver| resolver.addr == addr)
+                        {
+                            resolver.debug.udp_dns_send_failures =
+                                resolver.debug.udp_dns_send_failures.saturating_add(1);
+                        }
+                    }
                     if !is_transient_udp_error(&err) {
                         return Err(map_io(err));
+                    }
+                } else if let Some(addr) = prepared_resolver_addr {
+                    if let Some(resolver) =
+                        resolvers.iter_mut().find(|resolver| resolver.addr == addr)
+                    {
+                        resolver.debug.udp_dns_queries_sent =
+                            resolver.debug.udp_dns_queries_sent.saturating_add(1);
+                        resolver.debug.data_udp_queries_sent =
+                            resolver.debug.data_udp_queries_sent.saturating_add(1);
                     }
                 }
             }
@@ -725,6 +864,7 @@ pub async fn run_client(config: &ClientConfig<'_>) -> Result<i32, ClientError> {
                                 resolver.pending_polls = pending;
                             }
                         }
+                        refresh_recursive_pending_poll_progress(resolver, now);
                     }
                 }
             }
@@ -733,6 +873,7 @@ pub async fn run_client(config: &ClientConfig<'_>) -> Result<i32, ClientError> {
             let (enqueued_bytes, last_enqueue_at) = unsafe { (*state_ptr).debug_snapshot() };
             let streams_len = unsafe { (*state_ptr).streams_len() };
             let active_streams = streams_len > 0;
+            let mut reconnect_after_primary_poll_stall = None;
             let mut reconnect_after_primary_health_loss = None;
             for resolver in resolvers.iter_mut() {
                 resolver.debug.enqueued_bytes = enqueued_bytes;
@@ -765,11 +906,33 @@ pub async fn run_client(config: &ClientConfig<'_>) -> Result<i32, ClientError> {
                     inflight_polls,
                     resolver.last_pacing_snapshot,
                 );
+                if maybe_report_recursive_pending_poll_stall(
+                    resolver,
+                    report_time,
+                    active_streams,
+                    flow_blocked,
+                    has_ready_stream,
+                ) && resolver.is_primary
+                {
+                    reconnect_after_primary_poll_stall = Some(resolver.addr);
+                }
                 if maybe_disable_no_progress_path(resolver, report_time, active_streams)
                     && resolver.is_primary
                 {
                     reconnect_after_primary_health_loss = Some(resolver.addr);
                 }
+            }
+            if let Some(primary_addr) = reconnect_after_primary_poll_stall {
+                let next_start_index = next_recursive_start_index(&resolvers);
+                if next_start_index > 0 {
+                    resolver_start_index =
+                        (resolver_start_index + next_start_index) % resolvers.len();
+                }
+                warn!(
+                    "Primary recursive resolver {} has a stuck pending poll before DNS emission; reconnecting with {} as primary",
+                    primary_addr, resolvers[next_start_index].addr
+                );
+                break;
             }
             if let Some(primary_addr) = reconnect_after_primary_health_loss {
                 if has_available_recursive_path(&resolvers) {
