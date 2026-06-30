@@ -9,10 +9,14 @@ use std::collections::HashMap;
 use tokio::net::UdpSocket as TokioUdpSocket;
 
 use super::path::refresh_resolver_path;
-use super::resolver::{sockaddr_storage_to_socket_addr, PeerAddrMode, ResolverState};
+use super::resolver::{
+    sockaddr_storage_to_socket_addr, PeerAddrMode, RecursiveDnsPacketKind, RecursiveInflightDns,
+    ResolverState,
+};
 use tracing::{debug, warn};
 
 const AUTHORITATIVE_POLL_TIMEOUT_US: u64 = 5_000_000;
+pub(crate) const RECURSIVE_DNS_QUERY_TIMEOUT_US: u64 = 5_000_000;
 
 pub(crate) fn expire_inflight_polls(inflight_poll_ids: &mut HashMap<u16, u64>, now: u64) {
     if inflight_poll_ids.is_empty() {
@@ -28,6 +32,79 @@ pub(crate) fn expire_inflight_polls(inflight_poll_ids: &mut HashMap<u16, u64>, n
     for id in expired {
         inflight_poll_ids.remove(&id);
     }
+}
+
+pub(crate) fn expire_recursive_inflight_dns(resolver: &mut ResolverState, now: u64) {
+    if resolver.recursive_inflight_dns.is_empty() {
+        return;
+    }
+    let expire_before = now.saturating_sub(RECURSIVE_DNS_QUERY_TIMEOUT_US);
+    let mut expired = Vec::new();
+    for (id, entry) in resolver.recursive_inflight_dns.iter() {
+        if entry.sent_at_us <= expire_before {
+            expired.push(*id);
+        }
+    }
+    for id in expired {
+        resolver.recursive_inflight_dns.remove(&id);
+        resolver.recursive_expired_dns_ids.insert(id);
+        resolver.debug.recursive_inflight_expired =
+            resolver.debug.recursive_inflight_expired.saturating_add(1);
+    }
+    if resolver.recursive_expired_dns_ids.len() > 4096 {
+        resolver.recursive_expired_dns_ids.clear();
+    }
+}
+
+pub(crate) fn recursive_dns_budget_available(resolver: &mut ResolverState, now: u64) -> bool {
+    if resolver.mode != ResolverMode::Recursive {
+        return true;
+    }
+    if let Some(max_inflight) = resolver.recursive_max_inflight {
+        if resolver.recursive_inflight_dns.len() >= max_inflight {
+            resolver.debug.inflight_blocked = resolver.debug.inflight_blocked.saturating_add(1);
+            return false;
+        }
+    }
+    if let Some(pacer) = resolver.recursive_pacer.as_mut() {
+        let tokens = pacer.tokens_available(now);
+        resolver.debug.tokens_available = tokens;
+        if tokens < 1.0 {
+            resolver.debug.pace_blocked = resolver.debug.pace_blocked.saturating_add(1);
+            return false;
+        }
+    }
+    true
+}
+
+pub(crate) fn record_recursive_dns_sent(
+    resolver: &mut ResolverState,
+    dns_id: u16,
+    now: u64,
+    kind: RecursiveDnsPacketKind,
+) {
+    if resolver.mode != ResolverMode::Recursive {
+        return;
+    }
+    if let Some(pacer) = resolver.recursive_pacer.as_mut() {
+        if !pacer.try_take(now) {
+            resolver.debug.pace_blocked = resolver.debug.pace_blocked.saturating_add(1);
+            resolver.debug.tokens_available = pacer.tokens_available(now);
+            return;
+        }
+        resolver.debug.tokens_available = pacer.tokens_available(now);
+    }
+    resolver.recursive_inflight_dns.insert(
+        dns_id,
+        RecursiveInflightDns {
+            sent_at_us: now,
+            kind,
+        },
+    );
+    resolver.debug.recursive_inflight_max = resolver
+        .debug
+        .recursive_inflight_max
+        .max(resolver.recursive_inflight_dns.len() as u64);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -50,6 +127,10 @@ pub(crate) async fn send_poll_queries(
 
     while remaining_count > 0 {
         let current_time = unsafe { picoquic_current_time() };
+        if !recursive_dns_budget_available(resolver, current_time) {
+            *remaining = remaining_count;
+            break;
+        }
         unsafe {
             slipstream_request_poll(cnx);
         }
@@ -141,6 +222,12 @@ pub(crate) async fn send_poll_queries(
         resolver.debug.udp_dns_queries_sent = resolver.debug.udp_dns_queries_sent.saturating_add(1);
         resolver.debug.poll_udp_queries_sent =
             resolver.debug.poll_udp_queries_sent.saturating_add(1);
+        record_recursive_dns_sent(
+            resolver,
+            poll_id,
+            current_time,
+            RecursiveDnsPacketKind::Poll,
+        );
         if resolver.debug.enabled {
             debug!(
                 "poll DNS query sent: {} dns_id={} bytes={} dest={} remaining_after={}",

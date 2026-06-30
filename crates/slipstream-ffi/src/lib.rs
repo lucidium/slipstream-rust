@@ -21,6 +21,14 @@ pub struct ResolverSpec {
     pub mode: ResolverMode,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RecursiveDnsTransportConfig<'a> {
+    pub profile_name: Option<&'a str>,
+    pub max_qps: Option<f64>,
+    pub burst: Option<usize>,
+    pub max_inflight: Option<usize>,
+}
+
 #[derive(Debug)]
 pub struct ClientConfig<'a> {
     pub tcp_listen_host: &'a str,
@@ -34,6 +42,7 @@ pub struct ClientConfig<'a> {
     pub quic_idle_timeout_seconds: u64,
     pub debug_poll: bool,
     pub debug_streams: bool,
+    pub recursive_dns_transport: RecursiveDnsTransportConfig<'a>,
 }
 
 pub use runtime::{

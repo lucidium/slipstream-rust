@@ -1,8 +1,10 @@
 use crate::error::ClientError;
-use crate::pacing::{PacingBudgetSnapshot, PacingPollBudget};
+use crate::pacing::{PacingBudgetSnapshot, PacingPollBudget, RecursiveDnsPacer};
 use slipstream_core::{normalize_dual_stack_addr, resolve_host_port};
-use slipstream_ffi::{socket_addr_to_storage, ResolverMode, ResolverSpec};
-use std::collections::HashMap;
+use slipstream_ffi::{
+    socket_addr_to_storage, RecursiveDnsTransportConfig, ResolverMode, ResolverSpec,
+};
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use tracing::warn;
 
@@ -12,6 +14,18 @@ use super::debug::DebugMetrics;
 pub(crate) enum PeerAddrMode {
     Native,
     DualStack,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RecursiveDnsPacketKind {
+    Poll,
+    Data,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RecursiveInflightDns {
+    pub(crate) sent_at_us: u64,
+    pub(crate) kind: RecursiveDnsPacketKind,
 }
 
 impl PeerAddrMode {
@@ -53,6 +67,11 @@ pub(crate) struct ResolverState {
     pub(crate) last_pending_poll_watchdog_at: u64,
     pub(crate) pending_polls: usize,
     pub(crate) inflight_poll_ids: HashMap<u16, u64>,
+    pub(crate) recursive_inflight_dns: HashMap<u16, RecursiveInflightDns>,
+    pub(crate) recursive_expired_dns_ids: HashSet<u16>,
+    pub(crate) recursive_pacer: Option<RecursiveDnsPacer>,
+    pub(crate) recursive_max_inflight: Option<usize>,
+    pub(crate) recursive_profile_name: Option<String>,
     pub(crate) pacing_budget: Option<PacingPollBudget>,
     pub(crate) last_pacing_snapshot: Option<PacingBudgetSnapshot>,
     pub(crate) debug: DebugMetrics,
@@ -63,9 +82,22 @@ pub(crate) struct ResolverState {
 
 impl ResolverState {
     pub(crate) fn label(&self) -> String {
+        let profile = self
+            .recursive_profile_name
+            .as_deref()
+            .map(|profile| format!(" profile={}", profile))
+            .unwrap_or_default();
+        let qps = self
+            .recursive_pacer
+            .map(|pacer| format!(" qps={:.2} burst={}", pacer.max_qps(), pacer.burst()))
+            .unwrap_or_default();
+        let max_inflight = self
+            .recursive_max_inflight
+            .map(|max_inflight| format!(" max_inflight={}", max_inflight))
+            .unwrap_or_default();
         format!(
-            "path_id={} unique_id={:?} resolver={} mode={:?}",
-            self.path_id, self.unique_path_id, self.addr, self.mode
+            "path_id={} unique_id={:?} resolver={} mode={:?}{}{}{}",
+            self.path_id, self.unique_path_id, self.addr, self.mode, profile, qps, max_inflight
         )
     }
 }
@@ -75,9 +107,11 @@ pub(crate) fn resolve_resolvers(
     mtu: u32,
     debug_poll: bool,
     peer_addr_mode: PeerAddrMode,
+    recursive_dns_transport: RecursiveDnsTransportConfig<'_>,
 ) -> Result<Vec<ResolverState>, ClientError> {
     let mut resolved = Vec::with_capacity(resolvers.len());
     let mut seen = HashMap::new();
+    let now = unsafe { slipstream_ffi::picoquic::picoquic_current_time() };
     for (idx, resolver) in resolvers.iter().enumerate() {
         let addr = resolve_host_port(&resolver.resolver)
             .map_err(|err| ClientError::new(err.to_string()))?;
@@ -112,6 +146,24 @@ pub(crate) fn resolve_resolvers(
             last_pending_poll_watchdog_at: 0,
             pending_polls: 0,
             inflight_poll_ids: HashMap::new(),
+            recursive_inflight_dns: HashMap::new(),
+            recursive_expired_dns_ids: HashSet::new(),
+            recursive_pacer: match (resolver.mode, recursive_dns_transport.max_qps) {
+                (ResolverMode::Recursive, Some(max_qps)) => Some(RecursiveDnsPacer::new(
+                    max_qps,
+                    recursive_dns_transport.burst.unwrap_or(1),
+                    now,
+                )),
+                _ => None,
+            },
+            recursive_max_inflight: match resolver.mode {
+                ResolverMode::Recursive => recursive_dns_transport.max_inflight,
+                ResolverMode::Authoritative => None,
+            },
+            recursive_profile_name: match resolver.mode {
+                ResolverMode::Recursive => recursive_dns_transport.profile_name.map(str::to_string),
+                ResolverMode::Authoritative => None,
+            },
             pacing_budget: match resolver.mode {
                 ResolverMode::Authoritative => Some(PacingPollBudget::new(mtu)),
                 ResolverMode::Recursive => None,
@@ -165,6 +217,8 @@ pub(crate) fn reset_resolver_path(resolver: &mut ResolverState) {
     resolver.last_pending_poll_progress_udp_queries = 0;
     resolver.last_pending_poll_watchdog_at = 0;
     resolver.inflight_poll_ids.clear();
+    resolver.recursive_inflight_dns.clear();
+    resolver.recursive_expired_dns_ids.clear();
     resolver.last_pacing_snapshot = None;
     resolver.probe_attempts = 0;
     resolver.next_probe_at = 0;
@@ -185,7 +239,7 @@ pub(crate) fn sockaddr_storage_to_socket_addr(
 mod tests {
     use super::{resolve_resolvers, PeerAddrMode};
     use slipstream_core::{AddressFamily, HostPort};
-    use slipstream_ffi::{ResolverMode, ResolverSpec};
+    use slipstream_ffi::{RecursiveDnsTransportConfig, ResolverMode, ResolverSpec};
     use std::net::SocketAddr;
 
     #[test]
@@ -209,7 +263,13 @@ mod tests {
             },
         ];
 
-        match resolve_resolvers(&resolvers, 900, false, PeerAddrMode::DualStack) {
+        match resolve_resolvers(
+            &resolvers,
+            900,
+            false,
+            PeerAddrMode::DualStack,
+            RecursiveDnsTransportConfig::default(),
+        ) {
             Ok(_) => panic!("expected duplicate resolver error"),
             Err(err) => assert!(err.to_string().contains("Duplicate resolver address")),
         }
@@ -226,8 +286,14 @@ mod tests {
             mode: ResolverMode::Recursive,
         }];
 
-        let resolved = resolve_resolvers(&resolvers, 900, false, PeerAddrMode::Native)
-            .expect("resolve resolver");
+        let resolved = resolve_resolvers(
+            &resolvers,
+            900,
+            false,
+            PeerAddrMode::Native,
+            RecursiveDnsTransportConfig::default(),
+        )
+        .expect("resolve resolver");
         assert!(matches!(resolved[0].addr, SocketAddr::V4(_)));
     }
 }

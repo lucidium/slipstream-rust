@@ -10,7 +10,7 @@ use slipstream_core::{
     cli::{exit_with_error, exit_with_message, init_logging, unwrap_or_exit},
     normalize_domain, parse_host_port, parse_host_port_parts, sip003, AddressKind, HostPort,
 };
-use slipstream_ffi::{ClientConfig, ResolverMode, ResolverSpec};
+use slipstream_ffi::{ClientConfig, RecursiveDnsTransportConfig, ResolverMode, ResolverSpec};
 use tokio::runtime::Builder;
 
 use runtime::run_client;
@@ -65,6 +65,14 @@ struct Args {
     debug_poll: bool,
     #[arg(long = "debug-streams")]
     debug_streams: bool,
+    #[arg(long = "recursive-dns-max-qps", value_parser = parse_positive_f64)]
+    recursive_dns_max_qps: Option<f64>,
+    #[arg(long = "recursive-dns-burst", value_parser = parse_positive_usize)]
+    recursive_dns_burst: Option<usize>,
+    #[arg(long = "recursive-dns-max-inflight", value_parser = parse_positive_usize)]
+    recursive_dns_max_inflight: Option<usize>,
+    #[arg(long = "recursive-dns-profile-name")]
+    recursive_dns_profile_name: Option<String>,
 }
 
 fn main() {
@@ -190,6 +198,21 @@ fn main() {
             })
             .unwrap_or(args.quic_idle_timeout_seconds)
     };
+    if args.recursive_dns_max_qps.is_some() && args.recursive_dns_burst.is_none() {
+        exit_with_message(
+            "--recursive-dns-burst is required when --recursive-dns-max-qps is set",
+            2,
+        );
+    }
+    if args.recursive_dns_burst.is_some() && args.recursive_dns_max_qps.is_none() {
+        exit_with_message("--recursive-dns-burst requires --recursive-dns-max-qps", 2);
+    }
+    let recursive_dns_transport = RecursiveDnsTransportConfig {
+        profile_name: args.recursive_dns_profile_name.as_deref(),
+        max_qps: args.recursive_dns_max_qps,
+        burst: args.recursive_dns_burst,
+        max_inflight: args.recursive_dns_max_inflight,
+    };
 
     let config = ClientConfig {
         tcp_listen_host: &tcp_listen_host,
@@ -203,6 +226,7 @@ fn main() {
         quic_idle_timeout_seconds,
         debug_poll: args.debug_poll,
         debug_streams: args.debug_streams,
+        recursive_dns_transport,
     };
 
     let runtime = Builder::new_current_thread()
@@ -372,6 +396,31 @@ fn parse_quic_idle_timeout_seconds(value: &str) -> Result<u64, String> {
         .map_err(|_| format!("Invalid quic-idle-timeout-seconds value: {}", trimmed))
 }
 
+fn parse_positive_f64(value: &str) -> Result<f64, String> {
+    let trimmed = value.trim();
+    let parsed = trimmed
+        .parse::<f64>()
+        .map_err(|_| format!("Invalid positive float value: {}", trimmed))?;
+    if !parsed.is_finite() || parsed <= 0.0 {
+        return Err(format!(
+            "Value must be finite and greater than 0: {}",
+            trimmed
+        ));
+    }
+    Ok(parsed)
+}
+
+fn parse_positive_usize(value: &str) -> Result<usize, String> {
+    let trimmed = value.trim();
+    let parsed = trimmed
+        .parse::<usize>()
+        .map_err(|_| format!("Invalid positive integer value: {}", trimmed))?;
+    if parsed == 0 {
+        return Err(format!("Value must be at least 1: {}", trimmed));
+    }
+    Ok(parsed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -496,5 +545,57 @@ mod tests {
         let parsed = parse_resolvers_from_options(&options).expect("options should parse");
         assert!(parsed.resolvers.is_empty());
         assert!(parsed.authoritative_remote);
+    }
+
+    #[test]
+    fn parses_recursive_dns_transport_flags() {
+        let args = Args::try_parse_from([
+            "slipstream-client",
+            "--domain",
+            "example.com",
+            "--resolver",
+            "1.1.1.1",
+            "--recursive-dns-profile-name",
+            "conservative",
+            "--recursive-dns-max-qps",
+            "2.5",
+            "--recursive-dns-burst",
+            "2",
+            "--recursive-dns-max-inflight",
+            "4",
+        ])
+        .expect("args should parse");
+
+        assert_eq!(
+            args.recursive_dns_profile_name.as_deref(),
+            Some("conservative")
+        );
+        assert_eq!(args.recursive_dns_max_qps, Some(2.5));
+        assert_eq!(args.recursive_dns_burst, Some(2));
+        assert_eq!(args.recursive_dns_max_inflight, Some(4));
+    }
+
+    #[test]
+    fn rejects_non_positive_recursive_dns_values() {
+        assert!(Args::try_parse_from([
+            "slipstream-client",
+            "--domain",
+            "example.com",
+            "--resolver",
+            "1.1.1.1",
+            "--recursive-dns-max-qps",
+            "0",
+        ])
+        .is_err());
+        assert!(Args::try_parse_from([
+            "slipstream-client",
+            "--domain",
+            "example.com",
+            "--resolver",
+            "1.1.1.1",
+            "--recursive-dns-max-inflight",
+            "0",
+        ])
+        .is_err());
     }
 }

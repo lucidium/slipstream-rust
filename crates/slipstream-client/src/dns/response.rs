@@ -7,7 +7,7 @@ use slipstream_ffi::picoquic::{
 use slipstream_ffi::{socket_addr_to_storage, ResolverMode};
 use std::net::SocketAddr;
 
-use super::resolver::{PeerAddrMode, ResolverState};
+use super::resolver::{PeerAddrMode, RecursiveDnsPacketKind, ResolverState};
 
 const MAX_POLL_BURST: usize = PICOQUIC_PACKET_LOOP_RECV_MAX;
 
@@ -25,7 +25,13 @@ pub(crate) fn handle_dns_response(
 ) -> Result<(), ClientError> {
     let peer = ctx.peer_addr_mode.canonicalize(peer);
     let response_id = dns_response_id(buf);
+    if let Some(resolver) = find_resolver_by_addr(ctx.resolvers, peer) {
+        resolver.debug.udp_rx = resolver.debug.udp_rx.saturating_add(1);
+    }
     if let Some(payload) = decode_response(buf) {
+        if let Some(resolver) = find_resolver_by_addr(ctx.resolvers, peer) {
+            resolver.debug.dns_decode_ok = resolver.debug.dns_decode_ok.saturating_add(1);
+        }
         let resolver_index = ctx
             .resolvers
             .iter()
@@ -58,6 +64,9 @@ pub(crate) fn handle_dns_response(
             )
         };
         if ret < 0 {
+            if let Some(resolver) = find_resolver_by_addr(ctx.resolvers, peer) {
+                resolver.debug.picoquic_in_err = resolver.debug.picoquic_in_err.saturating_add(1);
+            }
             return Err(ClientError::new("Failed processing inbound QUIC packet"));
         }
         let resolver = if let Some(resolver) = find_resolver_by_path_id(ctx.resolvers, first_path) {
@@ -71,10 +80,9 @@ pub(crate) fn handle_dns_response(
                 resolver.added = true;
             }
             resolver.debug.dns_responses = resolver.debug.dns_responses.saturating_add(1);
+            resolver.debug.picoquic_in = resolver.debug.picoquic_in.saturating_add(1);
             if let Some(response_id) = response_id {
-                if resolver.mode == ResolverMode::Authoritative {
-                    resolver.inflight_poll_ids.remove(&response_id);
-                }
+                record_dns_response_id(resolver, response_id);
             }
             if resolver.mode == ResolverMode::Recursive {
                 resolver.pending_polls =
@@ -84,12 +92,33 @@ pub(crate) fn handle_dns_response(
     } else if let Some(response_id) = response_id {
         if let Some(resolver) = find_resolver_by_addr(ctx.resolvers, peer) {
             resolver.debug.dns_responses = resolver.debug.dns_responses.saturating_add(1);
-            if resolver.mode == ResolverMode::Authoritative {
-                resolver.inflight_poll_ids.remove(&response_id);
+            resolver.debug.dns_decode_fail = resolver.debug.dns_decode_fail.saturating_add(1);
+            record_dns_response_id(resolver, response_id);
+        }
+    } else if let Some(resolver) = find_resolver_by_addr(ctx.resolvers, peer) {
+        resolver.debug.dns_decode_fail = resolver.debug.dns_decode_fail.saturating_add(1);
+    }
+    Ok(())
+}
+
+fn record_dns_response_id(resolver: &mut ResolverState, response_id: u16) {
+    match resolver.mode {
+        ResolverMode::Authoritative => {
+            resolver.inflight_poll_ids.remove(&response_id);
+        }
+        ResolverMode::Recursive => {
+            if let Some(entry) = resolver.recursive_inflight_dns.remove(&response_id) {
+                match entry.kind {
+                    RecursiveDnsPacketKind::Poll | RecursiveDnsPacketKind::Data => {}
+                }
+                resolver.recursive_expired_dns_ids.remove(&response_id);
+            } else if resolver.recursive_expired_dns_ids.remove(&response_id) {
+                resolver.debug.dns_id_late = resolver.debug.dns_id_late.saturating_add(1);
+            } else {
+                resolver.debug.dns_id_unknown = resolver.debug.dns_id_unknown.saturating_add(1);
             }
         }
     }
-    Ok(())
 }
 
 fn find_resolver_by_path_id(

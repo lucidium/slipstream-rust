@@ -19,6 +19,59 @@ pub(crate) struct PacingPollBudget {
     last_pacing_rate: u64,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RecursiveDnsPacer {
+    max_qps: f64,
+    burst: usize,
+    tokens: f64,
+    last_refill_at: u64,
+}
+
+impl RecursiveDnsPacer {
+    pub(crate) fn new(max_qps: f64, burst: usize, now: u64) -> Self {
+        debug_assert!(max_qps.is_finite() && max_qps > 0.0);
+        debug_assert!(burst > 0);
+        Self {
+            max_qps,
+            burst,
+            tokens: burst as f64,
+            last_refill_at: now,
+        }
+    }
+
+    pub(crate) fn try_take(&mut self, now: u64) -> bool {
+        self.refill(now);
+        if self.tokens >= 1.0 {
+            self.tokens -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn tokens_available(&mut self, now: u64) -> f64 {
+        self.refill(now);
+        self.tokens
+    }
+
+    pub(crate) fn max_qps(&self) -> f64 {
+        self.max_qps
+    }
+
+    pub(crate) fn burst(&self) -> usize {
+        self.burst
+    }
+
+    fn refill(&mut self, now: u64) {
+        if now <= self.last_refill_at {
+            return;
+        }
+        let elapsed_seconds = now.saturating_sub(self.last_refill_at) as f64 / 1_000_000.0;
+        self.tokens = (self.tokens + elapsed_seconds * self.max_qps).min(self.burst as f64);
+        self.last_refill_at = now;
+    }
+}
+
 impl PacingPollBudget {
     pub(crate) fn new(mtu: u32) -> Self {
         debug_assert!(mtu > 0, "PacingPollBudget::new expects MTU > 0");
